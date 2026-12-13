@@ -107,8 +107,8 @@ have not been tested.
 
 ## License
 
-Curvz is licensed under the GNU General Public License v3.0 or later. See
-[LICENSE](LICENSE) for full terms.
+Curvz is licensed under the MIT License. See [LICENSE](LICENSE) for full
+terms.
 
 ## Contact and support
 
@@ -123,6 +123,6 @@ Curvz is licensed under the GNU General Public License v3.0 or later. See
 
 Curvz is currently maintained by a single developer as a side project. The
 codebase is structured for handover — well-commented, conventional CMake +
-GTK4 idioms, no exotic dependencies — and the GPL-3.0 license keeps it free
-for any future maintainer or fork. If you'd like to contribute or take on
+GTK4 idioms, no exotic dependencies — and the MIT license keeps it open
+to any future maintainer or fork. If you'd like to contribute or take on
 maintenance, open an issue to start the conversation.
