@@ -175,7 +175,7 @@ void MainWindow::setup_headerbar() {
     about_page->append(*copy_lbl);
 
     auto *license_lbl = Gtk::make_managed<Gtk::Label>(
-        "Released under the GNU General Public License v3.0 or later");
+        "Released under the MIT License");
     license_lbl->add_css_class("dim-label");
     license_lbl->set_wrap(true);
     license_lbl->set_justify(Gtk::Justification::CENTER);
