@@ -1661,6 +1661,14 @@ void Canvas::size_allocate_vfunc(int width, int height, int baseline) {
 // ── Public setters
 // ────────────────────────────────────────────────────────────
 void Canvas::set_document(CurvzDocument *doc) {
+  // s361 -- a doc change orphans every cached SceneNode* that pointed into
+  // the previous document (measure endpoints, hover/guide/snap/compass
+  // state, ToP cache, text-edit target). set_document used to clear only
+  // m_selected + m_ref_hovered, so e.g. a live Measure pick survived a
+  // project load and draw_ruler_overlay dereferenced the freed node on the
+  // first paint of the new project. Scrub the whole set at the seam.
+  if (doc != m_doc)
+    scrub_all_doc_refs();
   m_doc = doc;
   m_selected = nullptr;
   m_selection.clear();
@@ -6618,6 +6626,48 @@ bool Canvas::handle_text_edit_key(guint keyval, Gdk::ModifierType mods) {
       return false;
     }
   }
+}
+
+void Canvas::scrub_all_doc_refs() {
+  // A live text edit is closed the normal way (deactivate == Esc) while
+  // m_doc still names the outgoing document, so its teardown (cursor,
+  // blink timer, style-bar hide) runs against a live tree. load_project
+  // and do_close_project already close it before swapping projects; this
+  // covers every other set_document caller.
+  if (m_text_editing) {
+    LOG_INFO("s361 scrub_all_doc_refs: closing live text edit on doc switch");
+    cancel_text_edit();
+  }
+  m_selected = nullptr;
+  m_selection.clear();
+  m_node_selection.clear();
+  m_selected_node = -1;
+  m_selected2 = nullptr;
+  m_selected_node2 = -1;
+  m_align_anchor = nullptr;
+  m_nudge_last_obj = nullptr;
+  m_snap_target_obj = nullptr;
+  m_snap_target_end = -1;
+  m_continue_target = nullptr;
+  m_top_text = nullptr;
+  m_eyedropper_hovered = nullptr;
+  m_ruler_node_a_obj = nullptr;
+  m_ruler_node_a_idx = -1;
+  m_ruler_node_b_obj = nullptr;
+  m_ruler_node_b_idx = -1;
+  m_ruler_labels.clear();
+  m_ref_hovered = nullptr;
+  m_ref_selected = nullptr;
+  m_text_editing = nullptr;
+  m_text_boundary_editing = nullptr;
+  m_guide_drag_node = nullptr;
+  m_guide_hovered = nullptr;
+  m_warp_env_picks_owner = nullptr;
+  m_text_compass_dragging = false;
+  m_text_compass_text = nullptr;
+  m_text_compass_boundary = nullptr;
+  m_text_rotate_lock_node = nullptr;
+  m_overlay_grip_mgr = nullptr;
 }
 
 void Canvas::scrub_node_refs(const SceneNode *target) {

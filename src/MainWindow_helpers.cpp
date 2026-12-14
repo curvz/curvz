@@ -668,8 +668,38 @@ void MainWindow::refresh_status_counts() {
 // ────────────────────────────────────────────────────────
 
 void MainWindow::load_project(std::unique_ptr<CurvzProject> project) {
+  // s361 -- crash on Open Project while a project is already open.
+  //
+  // Root cause class: `m_project = std::move(project)` used to free the
+  // OUTGOING project on line one, while every panel, the canvas, the
+  // StyleBar and any queued idle still held raw pointers into it. Each
+  // past crash here (s249 m1 StylesPanel, s294 m5d Toolbar) was fixed by
+  // reordering one setter; the window itself stayed open for the next one.
+  //
+  // Structural fix: the outgoing project stays alive for the whole load
+  // transaction and is destroyed on a LOW-priority idle -- after
+  // update_all_panels has repointed every consumer, and after the redraw
+  // (priority ~120) and default idles (200) queued during the load have
+  // run. Nothing can read freed project memory during the swap, whatever
+  // order the setters below run in.
+  LOG_INFO("s361 load_project: begin '{}' (outgoing '{}')",
+           project ? project->directory : std::string{"<null>"},
+           m_project ? m_project->directory : std::string{"<none>"});
+  // Close any live text edit against the outgoing doc + history while
+  // both are still current (its flush pushes onto m_history).
+  m_canvas.cancel_text_edit();
+  std::shared_ptr<CurvzProject> outgoing(m_project.release());
   m_project = std::move(project);
   m_history = CommandHistory{};
+  if (outgoing) {
+    Glib::signal_idle().connect_once(
+        [outgoing]() mutable {
+          LOG_INFO("s361 load_project: retiring outgoing project '{}'",
+                   outgoing->directory);
+          outgoing.reset();
+        },
+        Glib::PRIORITY_LOW);
+  }
 
   // Sync inspector section open-state flags from the loaded project.
   // The sections were built once in setup_layout; we update the shared flags
@@ -944,6 +974,13 @@ void MainWindow::update_all_panels() {
   // signals fire. Safe in Group A.
   m_toolbar.set_document(doc);
   m_toolbar.set_swatch_library(&m_project->swatches); // S91
+  // s361 -- the StyleBar borrows the active doc's CanvasModel (s338) for
+  // its indent / tab-stop spins. on_doc_activated and zone setup fed it,
+  // but this project-switch path never did, so after Open Project the
+  // spins kept a pointer into the previous project's freed CanvasModel and
+  // the next text-style relay (set_indent_values -> to_display) read it.
+  // Plain pointer store + tab-row rebuild; no signals. Safe in Group A.
+  m_style_bar.set_doc_model(doc ? &doc->canvas : nullptr);
   // s171 m1 — re-bind project pointer; m_history is a stable member
   // address so that wiring (in MainWindow_zones) doesn't need refreshing.
   m_layers.set_project(m_project.get());

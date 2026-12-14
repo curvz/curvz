@@ -738,6 +738,12 @@ public:
   // coverage list. Safe to call with a not-currently-referenced pointer
   // (no-op if no member holds it).
   void scrub_node_refs(const SceneNode *target);
+  // s361 -- whole-document counterpart to scrub_node_refs. Called by
+  // set_document when the document actually changes (project load, project
+  // close, doc switch): every raw SceneNode* the canvas caches points into
+  // the OUTGOING document, so all of them are dropped at once rather than
+  // node-by-node. Does not touch m_history (the caller owns its lifecycle).
+  void scrub_all_doc_refs();
   // S89: fired after a measurement is appended to or modified within the
   // measure layer (auto-save on completion, Enter commit). Listeners refresh
   // the inspector's saved-measurements list and the layers panel. Distinct

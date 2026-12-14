@@ -35,6 +35,16 @@ project(curvz VERSION 0.9.0 LANGUAGES C CXX)
 # Must match the string passed to Gtk::Application(...) in src/Application.cpp.
 set(CURVZ_APP_ID "io.github.curvz.Curvz")
 
+# ── Install prefix — default to the per-user ~/.local (s361) ──────────────────
+# Matches the other gtkmm apps: `cmake --install build` needs no sudo and
+# lands in ~/.local/{bin,share}, which GNOME already searches for launchers,
+# MIME types, and icons. Only applies when no prefix was given — an explicit
+# -DCMAKE_INSTALL_PREFIX (or flatpak-builder's /app) still wins.
+if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
+    set(CMAKE_INSTALL_PREFIX "$ENV{HOME}/.local" CACHE PATH "Install prefix" FORCE)
+endif()
+message(STATUS "Install prefix: ${CMAKE_INSTALL_PREFIX}")
+
 # ── Parallel build — use all available cores by default ───────────────────────
 include(ProcessorCount)
 ProcessorCount(CPU_COUNT)
@@ -779,17 +789,36 @@ include(GNUInstallDirs)
 # Main binary.
 install(TARGETS curvz DESTINATION ${CMAKE_INSTALL_BINDIR})
 
-# Desktop entry — substitute @CURVZ_APP_ID@ from the .in template, then install
-# the result as <app-id>.desktop into share/applications.
-configure_file(
-    ${CMAKE_SOURCE_DIR}/resources/freedesktop/${CURVZ_APP_ID}.desktop.in
-    ${CMAKE_BINARY_DIR}/${CURVZ_APP_ID}.desktop
-    @ONLY
-)
-install(
-    FILES ${CMAKE_BINARY_DIR}/${CURVZ_APP_ID}.desktop
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/applications
-)
+# Desktop entry — generated at INSTALL time from the .in template (s361), so
+# @CURVZ_EXEC@ reflects the prefix actually installed to, including a
+# `cmake --install build --prefix ...` override. Exec must be absolute for
+# non-system prefixes: graphical sessions usually don't have ~/.local/bin on
+# PATH (it's added by .bashrc, which the launcher never reads), so a bare
+# `Exec=curvz` silently fails to launch. /usr and /app (Flatpak) keep the
+# bare name — /usr/bin is always on PATH and flatpak rewrites Exec anyway.
+install(CODE "
+    set(_curvz_app_id  \"${CURVZ_APP_ID}\")
+    set(_curvz_bindir  \"${CMAKE_INSTALL_BINDIR}\")
+    set(_curvz_datadir \"${CMAKE_INSTALL_DATADIR}\")
+    set(_curvz_desktop_in \"${CMAKE_SOURCE_DIR}/resources/freedesktop/${CURVZ_APP_ID}.desktop.in\")
+")
+install(CODE [[
+    if(CMAKE_INSTALL_PREFIX STREQUAL "/usr" OR CMAKE_INSTALL_PREFIX STREQUAL "/app")
+        set(_curvz_exec "curvz")
+    else()
+        set(_curvz_exec "${CMAKE_INSTALL_PREFIX}/${_curvz_bindir}/curvz")
+        if(_curvz_exec MATCHES " ")
+            set(_curvz_exec "\"${_curvz_exec}\"")   # desktop-entry spec quoting
+        endif()
+    endif()
+    file(READ "${_curvz_desktop_in}" _curvz_desktop)
+    string(REPLACE "@CURVZ_APP_ID@" "${_curvz_app_id}" _curvz_desktop "${_curvz_desktop}")
+    string(REPLACE "@CURVZ_EXEC@"   "${_curvz_exec}"   _curvz_desktop "${_curvz_desktop}")
+    set(_curvz_desktop_out
+        "$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/${_curvz_datadir}/applications/${_curvz_app_id}.desktop")
+    message(STATUS "Installing: ${_curvz_desktop_out} (Exec=${_curvz_exec})")
+    file(WRITE "${_curvz_desktop_out}" "${_curvz_desktop}")
+]])
 
 # AppStream metainfo — required for Flathub submission, surfaced by
 # software centres (GNOME Software, KDE Discover) for description and
@@ -865,17 +894,50 @@ install(
 # desktop, MIME, and icon caches so changes take effect immediately. Distro
 # package managers (rpm, dpkg, flatpak-builder) handle this themselves, so we
 # skip when DESTDIR is set or when CMAKE_INSTALL_PREFIX points outside /usr.
-if(NOT DEFINED ENV{DESTDIR})
-    install(CODE "
-        message(STATUS \"Updating desktop database, MIME database, and icon cache...\")
-        execute_process(COMMAND update-desktop-database -q
-            \${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/applications
-            ERROR_QUIET RESULT_VARIABLE _r)
-        execute_process(COMMAND update-mime-database -n
-            \${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/mime
-            ERROR_QUIET RESULT_VARIABLE _r)
-        execute_process(COMMAND gtk-update-icon-cache -qtf
-            \${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/icons/hicolor
-            ERROR_QUIET RESULT_VARIABLE _r)
-    ")
+#
+# s361: the DESTDIR test moved inside install(CODE) so it runs at INSTALL
+# time. It was previously evaluated at configure time, where DESTDIR is
+# almost never set — so a staged `DESTDIR=... cmake --install` still ran
+# the hooks against the host's caches.
+install(CODE "
+    if(\"\$ENV{DESTDIR}\" STREQUAL \"\")
+    message(STATUS \"Updating desktop database, MIME database, and icon cache...\")
+    execute_process(COMMAND update-desktop-database -q
+        \${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/applications
+        ERROR_QUIET RESULT_VARIABLE _r)
+    execute_process(COMMAND update-mime-database -n
+        \${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/mime
+        ERROR_QUIET RESULT_VARIABLE _r)
+    execute_process(COMMAND gtk-update-icon-cache -qtf
+        \${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/icons/hicolor
+        ERROR_QUIET RESULT_VARIABLE _r)
+    endif()
+")
+
+# ── Uninstall (s361) ──────────────────────────────────────────────────────────
+# The removal logic lives in cmake/CurvzUninstall.cmake, a standalone
+# `cmake -P` script that needs no build directory (build.sh wipes build/, and
+# install_manifest.txt with it). Keep its file list in sync with the install()
+# rules above. uninstall.sh at the source root calls it directly.
+#
+# build/cmake_uninstall.cmake is a thin shim that bakes in the configured
+# prefix and dirs, so these keep working:
+#   cmake -P build/cmake_uninstall.cmake
+#   cmake --build build --target uninstall
+# For a system prefix, override and use sudo:
+#   sudo cmake -DPREFIX=/usr/local -P build/cmake_uninstall.cmake
+file(WRITE "${CMAKE_BINARY_DIR}/cmake_uninstall.cmake"
+"if(NOT DEFINED PREFIX)
+    set(PREFIX \"${CMAKE_INSTALL_PREFIX}\")
 endif()
+set(APP_ID  \"${CURVZ_APP_ID}\")
+set(BINDIR  \"${CMAKE_INSTALL_BINDIR}\")
+set(DATADIR \"${CMAKE_INSTALL_DATADIR}\")
+include(\"${CMAKE_SOURCE_DIR}/cmake/CurvzUninstall.cmake\")
+")
+
+add_custom_target(uninstall
+    COMMAND ${CMAKE_COMMAND} -P "${CMAKE_BINARY_DIR}/cmake_uninstall.cmake"
+    COMMENT "Uninstalling Curvz"
+    VERBATIM
+)

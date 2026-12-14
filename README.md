@@ -87,11 +87,32 @@ To register Curvz with the desktop environment (launcher entry, MIME type for
 `.curvz` files, application icon):
 
 ```
-sudo cmake --install build --prefix /usr/local
+./install.sh
 ```
 
+This builds first if there's no `build/` yet (via `build.sh`; `--rebuild`
+forces a clean one), otherwise does a quick incremental build, then installs
+per-user into `~/.local` — no sudo. For a system-wide install, build as your
+own user first, then `sudo ./install.sh --prefix /usr/local`. The underlying
+command is `cmake --install build [--prefix ...]` if you prefer it directly.
+
 After installation, Curvz appears in your application launcher and `.curvz`
-files open in Curvz when double-clicked.
+files open in Curvz when double-clicked. Make sure `~/.local/bin` is on your
+`PATH` to launch `curvz` from a terminal.
+
+### Uninstall
+
+```
+./uninstall.sh
+```
+
+This removes the binary, desktop entry, metainfo, MIME type, app icon, and the
+bundled `share/curvz/scripts` and `share/curvz/welcome`, then refreshes the
+desktop, MIME, and icon caches. It needs no build directory. For a system
+install use `sudo ./uninstall.sh --prefix /usr/local`. Your settings in
+`~/.config/curvz` and the log in `~/.local/share/curvz` are left alone.
+(`cmake -P build/cmake_uninstall.cmake` still works too, using the prefix the
+build was configured with.)
 
 ## Documentation
 

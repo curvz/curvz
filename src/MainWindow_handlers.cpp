@@ -156,8 +156,13 @@ void MainWindow::do_close_project() {
   if (std::filesystem::exists(cfg))
     std::filesystem::remove(cfg);
 
+  // s361 -- close any live text edit while the doc and history it writes
+  // to are still alive (set_document(nullptr) below runs after reset()).
+  m_canvas.cancel_text_edit();
+
   // ── GROUP A: null out per-panel pointers (no signals fired here) ─
   m_canvas.set_swatch_library(nullptr);
+  m_style_bar.set_doc_model(nullptr); // s361 -- borrowed CanvasModel dies with the project
   m_canvas.set_style_library(nullptr);
   m_canvas.set_project(nullptr);
   m_swatches.set_library(nullptr);

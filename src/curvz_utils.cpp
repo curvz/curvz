@@ -2182,6 +2182,21 @@ std::string resolve_welcome_svg_path() {
       "/usr/local/share/curvz/welcome/scott-bug.svg", // local install
       "/usr/share/curvz/welcome/scott-bug.svg",       // distro install
   };
+  // s361 — per-user install (cmake default prefix is now ~/.local) lands at
+  // $XDG_DATA_HOME/curvz/welcome, else ~/.local/share/curvz/welcome. Probed
+  // first: a user-prefix install is the one the user most recently chose.
+  {
+    const char *xdg_data = std::getenv("XDG_DATA_HOME");
+    const char *home = std::getenv("HOME");
+    std::string base = (xdg_data && *xdg_data)
+                           ? std::string(xdg_data)
+                           : (home ? std::string(home) + "/.local/share" : "");
+    if (!base.empty()) {
+      std::string p = base + "/curvz/welcome/scott-bug.svg";
+      if (fs::is_regular_file(p, ec))
+        return p;
+    }
+  }
   for (const char *p : candidates) {
     if (fs::is_regular_file(p, ec))
       return p;
