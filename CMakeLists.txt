@@ -134,6 +134,14 @@ endif()
 # utilities are disabled because we only need the core Clipper2 static lib.
 # USINGZ is OFF because we don't use Z-callback features; this keeps only one
 # variant of the library built.
+# A fetched Clipper2 or cmark is built into Curvz, never installed beside it:
+# without this, `cmake --install` also put their headers, static libraries and
+# CMake files into ~/.local. (CMake 3.28+; an older one installs them, harmlessly.)
+set(CURVZ_FETCH_PRIVATE "")
+if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.28)
+    set(CURVZ_FETCH_PRIVATE EXCLUDE_FROM_ALL)
+endif()
+
 find_package(Clipper2 QUIET)
 if(NOT Clipper2_FOUND)
     include(FetchContent)
@@ -142,6 +150,7 @@ if(NOT Clipper2_FOUND)
         URL https://github.com/AngusJohnson/Clipper2/archive/refs/tags/Clipper2_1.5.4.tar.gz
         URL_HASH SHA256=9d8a35a29d04cd1b7b45f542c0ba48015feece1210036ea9e4efaad3140af4b0
         SOURCE_SUBDIR CPP
+        ${CURVZ_FETCH_PRIVATE}
     )
     set(CLIPPER2_UTILS    OFF CACHE BOOL "" FORCE)
     set(CLIPPER2_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -176,6 +185,7 @@ else()
         GIT_REPOSITORY https://github.com/commonmark/cmark.git
         GIT_TAG        0.31.1
         GIT_SHALLOW    TRUE
+        ${CURVZ_FETCH_PRIVATE}
     )
     set(CMARK_TESTS    OFF CACHE BOOL "" FORCE)
     # Modern cmark uses BUILD_SHARED_LIBS to choose static vs shared. We want
