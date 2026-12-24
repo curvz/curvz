@@ -28,7 +28,7 @@
 
 set -euo pipefail
 
-DB="widget_names.db"
+DB="resources/data/widget_names.db"   # where CMakeLists.txt and resources.xml read it
 MODE="generate"
 
 # Naming funnels — functions whose first two arguments are abbrev and
