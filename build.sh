@@ -27,7 +27,7 @@ DEPS=(
     "req|cmd:make,cmd:ninja|make|make|make|make"
     "req|cmd:pkg-config|pkg-config (finds libraries)|pkgconf-pkg-config|pkg-config|pkgconf"
     "req|cmd:glib-compile-resources|GLib tools (pack the icons)|glib2-devel|libglib2.0-dev-bin|glib2-devel"
-    "req|pc:gtkmm-4.0|gtkmm 4 (the windows and buttons)|gtkmm4.0-devel|libgtkmm-4.0-dev|gtkmm-4.0"
+    "req|pc:gtkmm-4.0 >= 4.14|gtkmm 4.14 or newer (the windows and buttons)|gtkmm4.0-devel|libgtkmm-4.0-dev|gtkmm-4.0"
     "req|pc:cairomm-1.16|cairomm (drawing)|cairomm1.16-devel|libcairomm-1.16-dev|cairomm-1.16"
     "req|pc:pangomm-2.48|pangomm (text)|pangomm2.48-devel|libpangomm-2.48-dev|pangomm-2.48"
     "req|pc:libpng|libpng (PNG images)|libpng-devel|libpng-dev|libpng"
