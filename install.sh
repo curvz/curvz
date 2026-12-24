@@ -27,6 +27,16 @@ for a in "$@"; do
 done
 set -- ${rel_args[@]+"${rel_args[@]}"}
 
+# A build-release/ made in another folder (the project moved) makes CMake refuse.
+# It is only a build folder: start it fresh.
+if [ "$RELEASE" = 1 ] && [ -f build-release/CMakeCache.txt ]; then
+    was="$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' build-release/CMakeCache.txt)"
+    if [ "$(realpath -m "$was")" != "$(realpath .)" ]; then
+        echo "build-release/ was made for $was -- starting it fresh"
+        rm -rf build-release
+    fi
+fi
+
 BUILD_DIR="$BUILD_TREE"
 PREFIX=""
 REBUILD=0
@@ -66,6 +76,8 @@ if [[ $REBUILD -eq 1 || ! -f "$BUILD_DIR/CMakeCache.txt" ]]; then
         ./build.sh
     fi
 else
+    # An older build-release/ may not have been configured as a release.
+    if [[ $RELEASE -eq 1 ]]; then cmake -S . -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release; fi
     cmake --build "$BUILD_DIR" -- -j"$(nproc)"
 fi
 
